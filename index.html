@@ -1,1 +1,21 @@
-<!DOCTYPE html><html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>お手伝いポイント</title><style>body{font-family:sans-serif;padding:20px}input,button{font-size:18px;padding:10px;display:block;margin:8px 0}</style></head><body><h1>お手伝いポイント</h1><h2>ログイン</h2><input placeholder="4桁" maxlength="4"><button>ログイン</button><h2>登録</h2><input placeholder="名前"><input placeholder="好きな4桁" maxlength="4"><button>登録</button></body></html>
+<!DOCTYPE html><html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>お手伝いポイント</title><style>body{font-family:sans-serif;padding:20px;max-width:480px;margin:auto}input,button{font-size:18px;padding:12px;display:block;margin:8px 0;width:100%;box-sizing:border-box}button{background:#2f80ed;color:#fff;border:0;border-radius:8px}.sub{background:#eee;color:#222}</style></head><body>
+<h1>お手伝いポイント</h1>
+<div id="tokenBox"><p>最初だけGitHubトークンを入れてね（この端末に保存）</p><input id="token" placeholder="github_pat_..."><button onclick="saveToken()">保存</button></div>
+<div id="auth" style="display:none"><h2>ログイン</h2><input id="loginPin" inputmode="numeric" maxlength="4" placeholder="4桁"><button onclick="login()">ログイン</button><h2>登録</h2><input id="name" placeholder="名前"><input id="regPin" inputmode="numeric" maxlength="4" placeholder="好きな4桁"><button onclick="register()">登録</button></div>
+<div id="home" style="display:none"><h2 id="who"></h2><p id="points" style="font-size:28px"></p><button onclick="add('皿洗い',50)">皿洗い +50</button><button onclick="add('ゴミ出し',30)">ゴミ出し +30</button><button onclick="add('洗濯ものたたみ',40)">洗濯ものたたみ +40</button><button onclick="add('お風呂洗い',60)">お風呂洗い +60</button><button class="sub" onclick="location.reload()">ログアウト</button><pre id="log"></pre></div>
+<p id="msg"></p>
+<script>
+const owner='taishioriai',repo='family-data',path='data.json';let sha=null,data={children:[]},me=null;
+const $=id=>document.getElementById(id);const msg=t=>$('msg').textContent=t;
+function token(){return localStorage.getItem('gh_token')}
+function saveToken(){localStorage.setItem('gh_token',$('token').value.trim());init()}
+async function api(method,body){const r=await fetch(`https://api.github.com/repos/${owner}/${repo}/contents/${path}`,{method,headers:{Authorization:'Bearer '+token(),Accept:'application/vnd.github+json'},body:body?JSON.stringify(body):undefined});return r}
+async function load(){const r=await api('GET');if(r.status===404){data={children:[]};sha=null;return}if(!r.ok)throw new Error('読み込み失敗 '+r.status);const j=await r.json();sha=j.sha;data=JSON.parse(decodeURIComponent(escape(atob(j.content.replace(/\n/g,'')))))}
+async function save(){const content=btoa(unescape(encodeURIComponent(JSON.stringify(data,null,2))));const r=await api('PUT',{message:'Update points',content,sha:sha||undefined});if(!r.ok)throw new Error('保存失敗 '+r.status);const j=await r.json();sha=j.content.sha}
+async function init(){if(!token())return;$('tokenBox').style.display='none';try{await load();$('auth').style.display='block'}catch(e){msg(e.message+' トークン確認してね');$('tokenBox').style.display='block'}}
+async function register(){const name=$('name').value.trim(),pin=$('regPin').value.trim();if(!name||!/^\d{4}$/.test(pin))return msg('名前と4桁入れてね');await load();if(data.children.some(c=>c.pin===pin))return msg('その4桁は使われてるよ');data.children.push({name,pin,points:0,entries:[]});await save();msg('登録できたよ。ログインしてね')}
+async function login(){await load();me=data.children.find(c=>c.pin===$('loginPin').value.trim());if(!me)return msg('見つからへんよ');show()}
+function show(){$('auth').style.display='none';$('home').style.display='block';$('who').textContent=me.name;$('points').textContent=me.points+' ポイント';$('log').textContent=me.entries.slice(-10).reverse().map(e=>e.date+' '+e.item+' '+(e.points>0?'+':'')+e.points).join('\n')}
+async function add(item,points){await load();me=data.children.find(c=>c.pin===me.pin);me.points+=points;me.entries.push({date:new Date().toISOString().slice(0,10),item,points});await save();show()}
+init();
+</script></body></html>
