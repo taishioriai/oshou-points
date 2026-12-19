@@ -9,7 +9,7 @@
 <div id="tabExchange" class="hidden"><div class="grid" id="exchangeItems"></div></div>
 <div id="tabLog" class="hidden card"><h2>履歴</h2><ul id="log"></ul></div>
 <div class="tabs"><button onclick="tab('Home')">🏠<br>ホーム</button><button onclick="tab('Test')">💯<br>テスト</button><button onclick="tab('Exchange')">🎁<br>交換</button><button onclick="tab('Log')">📜<br>履歴</button><button onclick="location.reload()">🚪<br>出る</button></div></div>
-<div id="settings" class="hidden card"><h2>おうちの人の設定</h2><div id="parentAuth"><input id="parentPin" inputmode="numeric" maxlength="4" placeholder="おうちの人の4桁"><button onclick="parentLogin()">開く</button></div><div id="parentBody" class="hidden">
+<div id="settings" class="hidden card"><h2>おうちの人の設定</h2><div id="parentAuth"><input id="parentPin" inputmode="numeric" maxlength="4" placeholder="おうちの人の4桁"><button onclick="parentLogin()">開く</button></div><div id="parentBody" class="hidden"><p>今はスペースがメインやから、設定の変更はスペースでしてね。この画面はアプリをメインに戻す時用に残してあるよ。ここで変えても次の同期でスペース側に上書きされるよ。</p>
 
 <h3>項目</h3><div id="itemList"></div><input id="newItemName" placeholder="項目名"><div class="row"><input id="newItemPoints" type="number" placeholder="ポイント"><select id="newItemKind"><option value="chore">お手伝い</option><option value="minus">マイナス</option><option value="exchange">交換</option></select></div><button onclick="addItem()">項目を追加</button>
 <h3>子ども</h3><div id="childList"></div>
@@ -17,6 +17,7 @@
 </div><button class="sub" onclick="closeSettings()">閉じる</button></div>
 <p id="msg"></p></div>
 <script>
+const MAIN='space'; // 'space'=スペースが正本 / 'app'=アプリが正本に戻す
 const owner='taishioriai',repo='family-data',path='data.json';let sha=null,me=null;
 let data={children:[],parentPin:null,testPoints:500,smallPoints:100,items:[{name:'🍽️ 皿洗い',points:50,kind:'chore'},{name:'🗑️ ゴミ出し',points:30,kind:'chore'},{name:'👕 洗濯ものたたみ',points:40,kind:'chore'},{name:'🛁 お風呂洗い',points:60,kind:'chore'},{name:'⏰ 遅刻',points:-50,kind:'minus'},{name:'🍪 おやつ',points:100,kind:'exchange'},{name:'🎮 ゲーム30分',points:300,kind:'exchange'}]};
 const $=id=>document.getElementById(id),msg=t=>$('msg').textContent=t,token=()=>localStorage.getItem('gh_token'),today=()=>new Date().toISOString().slice(0,10);
@@ -30,11 +31,11 @@ async function register(){let name=$('name').value.trim(),pin=$('regPin').value.
 async function login(){await load();me=data.children.find(c=>c.pin===$('loginPin').value.trim());if(!me)return msg('見つからへんよ');$('auth').classList.add('hidden');$('app').classList.remove('hidden');render()}
 function render(){$('who').textContent=me.name+' さん';$('points').textContent=me.points+' pt';$('items').innerHTML=data.items.filter(x=>x.kind!=='exchange').map(x=>`<button onclick="addItemEntry('${x.name.replace(/'/g,"")}',${x.points})">${x.name}<br>${x.points>0?'+':''}${x.points}</button>`).join('');$('exchangeItems').innerHTML=data.items.filter(x=>x.kind==='exchange').map(x=>`<button onclick="exchange('${x.name.replace(/'/g,"")}',${x.points})">${x.name}<br>${x.points} pt</button>`).join('');$('log').innerHTML=me.entries.map((e,i)=>`<li>${e.date} ${e.item} ${e.points>0?'+':''}${e.points} <button class="sub" style="width:auto;padding:4px 8px" onclick="deleteEntry(${i})">消す</button></li>`).reverse().join('')}
 async function refreshMe(){await load();me=data.children.find(c=>c.pin===me.pin)}
-async function addItemEntry(item,points){await refreshMe();me.points+=points;me.entries.push({date:$('entryDate').value||today(),item,points});await save();render()}
-async function addTest(){await refreshMe();let points=$('testType').value==='test'?(me.testPoints??data.testPoints):(me.smallPoints??data.smallPoints);me.points+=points;me.entries.push({date:$('testDate').value,item:'テスト100点 '+$('subject').value,points});await save();render();tab('Home')}
-async function exchange(item,cost){if(me.points<cost)return msg('ポイント足りへんよ');let pin=prompt(item+'と交換する？ 4桁入れてね');if(pin!==me.pin)return msg('4桁ちゃうよ');await refreshMe();me.points-=cost;me.entries.push({date:today(),item:'交換 '+item,points:-cost});await save();render()}
-async function payout(){let pin=prompt(me.points+'円受け取ったら4桁入れてね');if(pin!==me.pin)return msg('4桁ちゃうよ');await refreshMe();me.entries.push({date:today(),item:'お小遣い受け取り',points:-me.points});me.points=0;await save();render()}
-async function deleteEntry(i){await refreshMe();me.points-=me.entries[i].points;me.entries.splice(i,1);await save();render()}
+async function addItemEntry(item,points){await refreshMe();me.points+=points;me.entries.push({id:Date.now()+'-'+Math.random().toString(36).slice(2,8),source:'app',synced:false,date:$('entryDate').value||today(),item,points});await save();render()}
+async function addTest(){await refreshMe();let points=$('testType').value==='test'?(me.testPoints??data.testPoints):(me.smallPoints??data.smallPoints);me.points+=points;me.entries.push({id:Date.now()+'-'+Math.random().toString(36).slice(2,8),source:'app',synced:false,kind:'test',testType:$('testType').value,date:$('testDate').value,item:'テスト100点 '+$('subject').value,points});await save();render();tab('Home')}
+async function exchange(item,cost){if(MAIN==='space')return msg('交換はスペースでやってね（スペースがメイン）');if(me.points<cost)return msg('ポイント足りへんよ');let pin=prompt(item+'と交換する？ 4桁入れてね');if(pin!==me.pin)return msg('4桁ちゃうよ');await refreshMe();me.points-=cost;me.entries.push({date:today(),item:'交換 '+item,points:-cost});await save();render()}
+async function payout(){if(MAIN==='space')return msg('お小遣いはスペースでやってね（スペースがメイン）');let pin=prompt(me.points+'円受け取ったら4桁入れてね');if(pin!==me.pin)return msg('4桁ちゃうよ');await refreshMe();me.entries.push({date:today(),item:'お小遣い受け取り',points:-me.points});me.points=0;await save();render()}
+async function deleteEntry(i){await refreshMe();if(me.entries[i].synced)return msg('同期済みやからスペースで消してね');me.points-=me.entries[i].points;me.entries.splice(i,1);await save();render()}
 function tab(t){['Home','Test','Exchange','Log'].forEach(x=>$('tab'+x).classList.toggle('hidden',x!==t))}
 async function openSettings(){await load();$('settings').classList.remove('hidden');if(!data.parentPin)msg('最初におうちの人の4桁を決めてね')}
 function closeSettings(){$('settings').classList.add('hidden')}
